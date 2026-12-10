@@ -1,0 +1,9 @@
+pandas>=2.2,<3
+numpy>=1.26,<2.3
+openpyxl>=3.1,<4
+SQLAlchemy>=2.0,<3
+psycopg2-binary>=2.9,<3
+PyMySQL>=1.1,<2
+yfinance>=0.2.50
+pyspark==3.5.3
+PyYAML>=6,<7

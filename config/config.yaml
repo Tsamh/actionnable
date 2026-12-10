@@ -1,0 +1,22 @@
+# Configuration du pipeline actionnable.
+# Les valeurs ${VAR} sont remplacées par les variables d'environnement (voir .env.example).
+
+periode:
+  jours_historique: 400        # profondeur d'historique des cours
+
+sources:
+  cours:
+    type: yahoo                # yahoo (API Yahoo Finance via yfinance) ou fichier (CSV)
+    dossier_csv: data/cours    # utilisé si type = fichier
+  excel_interne: data/finances_internes.xlsx
+  referentiel_url: ${REFERENTIEL_URL}
+
+entrepot_url: ${ENTREPOT_URL}
+dossier_staging: data/staging
+dossier_rapports: rapports
+
+indicateurs:
+  moyennes_mobiles: [20, 50]
+  fenetre_volatilite: 20
+  fenetre_rsi: 14
+  jours_bourse_par_an: 252
