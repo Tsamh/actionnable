@@ -10,6 +10,9 @@ from pyspark.sql import SparkSession
 def session_spark(nom: str = "actionnable") -> SparkSession:
     os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
     maitre = os.environ.get("SPARK_MASTER", "local[*]")
+    if maitre.startswith("local"):
+        # En local, on évite de dépendre de la résolution du nom d'hôte de la machine
+        os.environ.setdefault("SPARK_LOCAL_IP", "127.0.0.1")
     session = (
         SparkSession.builder.appName(nom)
         .master(maitre)

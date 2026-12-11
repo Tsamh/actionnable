@@ -26,12 +26,27 @@ def _pct(v) -> str:
     return f'<span class="{classe}">{v * 100:+.1f} %</span>'
 
 
+def _pct_neutre(v) -> str:
+    return "-" if v is None or pd.isna(v) else f"{v * 100:.1f} %"
+
+
 def _nombre(v, decimales=2) -> str:
     return "-" if v is None or pd.isna(v) else f"{v:,.{decimales}f}".replace(",", " ")
 
 
+LIBELLES = {
+    "ticker": "Ticker", "nom": "Société", "secteur": "Secteur", "date": "Date",
+    "cloture_ajustee": "Clôture ajustée", "rendement": "Variation du jour", "volatilite": "Volatilité",
+    "rsi": "RSI", "tendance": "Tendance", "zone_rsi": "Zone RSI", "premiere_date": "Début",
+    "derniere_date": "Fin", "performance": "Performance", "ecart_plus_haut": "Écart au plus haut",
+    "volatilite_moyenne": "Volatilité moyenne", "annee": "Année", "trimestre": "Trimestre",
+    "nb_societes": "Sociétés", "chiffre_affaires_usd": "Chiffre d'affaires", "resultat_net_usd": "Résultat net",
+    "marge_nette": "Marge nette", "croissance_ca_annuelle_moyenne": "Croissance annuelle du CA",
+}
+
+
 def _table(df: pd.DataFrame, formats: dict) -> str:
-    entetes = "".join(f"<th>{html.escape(c)}</th>" for c in formats)
+    entetes = "".join(f"<th>{html.escape(LIBELLES.get(c, c))}</th>" for c in formats)
     lignes = []
     for _, r in df.iterrows():
         cellules = "".join(
@@ -63,13 +78,13 @@ def construire_html(vues: dict[str, pd.DataFrame], jour: date) -> str:
         "<h2>Situation au dernier cours</h2>",
         _table(d, {
             "ticker": None, "nom": None, "secteur": None, "date": None,
-            "cloture_ajustee": _nombre, "rendement": _pct, "volatilite": _pct,
+            "cloture_ajustee": _nombre, "rendement": _pct, "volatilite": _pct_neutre,
             "rsi": lambda v: _nombre(v, 1), "tendance": None, "zone_rsi": None,
         }),
         "<h2>Performance sur la période</h2>",
         _table(p, {
             "ticker": None, "nom": None, "secteur": None, "premiere_date": None, "derniere_date": None,
-            "performance": _pct, "ecart_plus_haut": _pct, "volatilite_moyenne": _pct,
+            "performance": _pct, "ecart_plus_haut": _pct, "volatilite_moyenne": _pct_neutre,
         }),
         f"<h2>KPI par secteur - {trimestre}</h2>",
         _table(s, {
