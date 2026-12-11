@@ -1,0 +1,93 @@
+# actionnable - pile complète : référentiel MySQL, entrepôt PostgreSQL, Airflow (Spark local), Metabase
+x-airflow: &airflow
+  build: .
+  image: actionnable-airflow
+  env_file: .env
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://actionnable:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
+  volumes:
+    - ./data:/opt/actionnable/data
+    - ./rapports:/opt/actionnable/rapports
+    - ./config:/opt/actionnable/config:ro
+  depends_on:
+    postgres: {condition: service_healthy}
+    mysql: {condition: service_healthy}
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: referentiel
+      MYSQL_USER: referentiel
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      retries: 20
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: actionnable
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: entrepot
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./sql/init-postgres.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U actionnable -d entrepot"]
+      interval: 5s
+      retries: 20
+
+  # Une seule fois : schéma Airflow, compte admin et données de démonstration (référentiel + Excel interne)
+  initialisation:
+    <<: *airflow
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        airflow db migrate
+        airflow users create --username admin --password "$$AIRFLOW_ADMIN_PASSWORD" --firstname Admin --lastname Actionnable --role Admin --email admin@example.com || true
+        $$ACTIONNABLE_PYTHON -m sources.generate --referentiel-url "$$REFERENTIEL_URL" --excel data/finances_internes.xlsx --dossier-cours data/cours
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow
+    command: webserver
+    ports: ["8080:8080"]
+    depends_on:
+      initialisation: {condition: service_completed_successfully}
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    depends_on:
+      initialisation: {condition: service_completed_successfully}
+    restart: unless-stopped
+
+  metabase:
+    image: metabase/metabase:v0.52.4
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_DBNAME: metabase
+      MB_DB_PORT: 5432
+      MB_DB_USER: actionnable
+      MB_DB_PASS: ${POSTGRES_PASSWORD}
+      MB_DB_HOST: postgres
+    ports: ["3000:3000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  postgres-data:
