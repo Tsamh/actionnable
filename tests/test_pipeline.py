@@ -48,3 +48,20 @@ def test_pipeline_echec_trace(donnees_demo, spark, tmp_path):
         statut, message = cnx.execute(text("SELECT statut, message FROM journal_runs")).one()
     engine.dispose()
     assert statut == "echec" and "ExtractionError" in message
+
+
+def test_repli_sur_csv_si_yahoo_indisponible(donnees_demo, monkeypatch, tmp_path):
+    from actionnable import extract
+    from actionnable.pipeline import extraire
+
+    def yahoo_en_panne(*args, **kwargs):
+        raise extract.ExtractionError("aucun cours récupéré")
+
+    monkeypatch.setattr(extract, "extraire_cours_yahoo", yahoo_en_panne)
+    cfg = Config(
+        jours_historique=30, source_cours="yahoo", dossier_csv=donnees_demo["cours"],
+        excel_interne=donnees_demo["excel"], referentiel_url=donnees_demo["url"],
+        entrepot_url="sqlite://", dossier_staging=tmp_path, dossier_rapports=tmp_path, indicateurs=Indicateurs(),
+    )
+    brut = extraire(cfg, date(2026, 12, 4))
+    assert brut["cours"]["ticker"].nunique() == 12

@@ -1,6 +1,6 @@
 """Orchestration d'un passage complet : extraction -> transformation Spark -> chargement -> rapport.
 
-Utilisation : python -m actionnable.pipeline [--config config/config.yaml] [--fin AAAA-MM-JJ]
+Utilisation : python -m actionnable.pipeline [--config config/config.yaml] [--fin AAAA-MM-JJ] [--etape ...]
 Le même point d'entrée est appelé par le DAG Airflow.
 """
 from __future__ import annotations
@@ -24,7 +24,13 @@ def extraire(cfg: Config, fin: date) -> dict[str, pd.DataFrame]:
     tickers = list(referentiel["ticker"])
     debut = fin - timedelta(days=cfg.jours_historique)
     if cfg.source_cours == "yahoo":
-        cours = extract.extraire_cours_yahoo(tickers, debut, fin)
+        try:
+            cours = extract.extraire_cours_yahoo(tickers, debut, fin)
+        except extract.ExtractionError:
+            if not cfg.dossier_csv.is_dir():
+                raise
+            log.warning("Yahoo Finance indisponible : repli sur les fichiers CSV de %s", cfg.dossier_csv)
+            cours = extract.extraire_cours_fichiers(cfg.dossier_csv, tickers, debut, fin)
     else:
         cours = extract.extraire_cours_fichiers(cfg.dossier_csv, tickers, debut, fin)
     resultats, taux = extract.extraire_finances_excel(cfg.excel_interne)
@@ -81,9 +87,19 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description="Pipeline ETL financier actionnable")
     p.add_argument("--config", default="config/config.yaml")
     p.add_argument("--fin", type=date.fromisoformat, default=None, help="dernier jour de cours (défaut : aujourd'hui)")
+    p.add_argument("--etape", choices=["verifier", "executer", "controler", "tout"], default="tout",
+                   help="étape à lancer (utilisé par le DAG Airflow)")
     args = p.parse_args(argv)
-    stats = executer(charger_config(Path(args.config)), fin=args.fin)
-    log.info("pipeline terminé : %s", stats)
+    cfg = charger_config(Path(args.config))
+    from actionnable import controles
+
+    if args.etape in ("verifier", "tout"):
+        controles.verifier_sources(cfg)
+    if args.etape in ("executer", "tout"):
+        stats = executer(cfg, fin=args.fin)
+        log.info("pipeline terminé : %s", stats)
+    if args.etape in ("controler", "tout"):
+        controles.controler_chargement(cfg)
 
 
 if __name__ == "__main__":
